@@ -53,32 +53,50 @@ class MolMatchFinalCheckFunctor {
 // PRECOMPUTED_TABLES_MATCH much faster in overall even with very simple compare
 // functions
 
+// Shared by the atom and bond functors so a timeout can abort VF2 quickly.
+// Returning false from a comparator makes the current pair infeasible; once
+// Stopped is set, every later pair fails and the match unwinds.
+struct MatchAbortState {
+  MatchKeepGoingFunction KeepGoing{nullptr};
+  void *KeepGoingData{nullptr};
+  mutable unsigned int Calls{0};
+  mutable bool Stopped{false};
+
+  bool keepGoing() const {
+    if (Stopped) {
+      return false;
+    }
+    if (!KeepGoing) {
+      return true;
+    }
+    // Poll sparsely: atom/bond compares are the MCS hot path.
+    if ((++Calls & 0x3FF) != 0) {
+      return true;
+    }
+    if (!KeepGoing(KeepGoingData)) {
+      Stopped = true;
+      return false;
+    }
+    return true;
+  }
+};
+
 class AtomTableCompareFunctor {
   const FMCS::Graph &QueryTopology;
   const FMCS::Graph &TargetTopology;
   const FMCS::MatchTable &MatchTable;
-  MatchKeepGoingFunction KeepGoing;
-  void *KeepGoingData;
-  mutable unsigned int Calls{0};
-  mutable bool Stopped{false};
+  MatchAbortState &Abort;
 
  public:
   AtomTableCompareFunctor(const FMCS::Graph &query, const FMCS::Graph &target,
                           const FMCS::MatchTable &targetMatch,
-                          MatchKeepGoingFunction keepGoing = nullptr,
-                          void *keepGoingData = nullptr)
+                          MatchAbortState &abort)
       : QueryTopology(query),
         TargetTopology(target),
         MatchTable(targetMatch),
-        KeepGoing(keepGoing),
-        KeepGoingData(keepGoingData) {};
+        Abort(abort) {};
   bool operator()(unsigned int i, unsigned int j) const {
-    if (Stopped) {
-      return false;
-    }
-    // Check timeout / progress during a long match, but not on every pair.
-    if (KeepGoing && ((++Calls & 0xFF) == 0) && !KeepGoing(KeepGoingData)) {
-      Stopped = true;
+    if (!Abort.keepGoing()) {
       return false;
     }
     return MatchTable.at(QueryTopology[i], TargetTopology[j]);
@@ -89,15 +107,21 @@ class BondTableCompareFunctor {
   const FMCS::Graph &QueryTopology;
   const FMCS::Graph &TargetTopology;
   const FMCS::MatchTable &MatchTable;
+  MatchAbortState &Abort;
 
  public:
   BondTableCompareFunctor(const FMCS::Graph &query, const FMCS::Graph &target,
-                          const FMCS::MatchTable &targetMatch)
+                          const FMCS::MatchTable &targetMatch,
+                          MatchAbortState &abort)
       : QueryTopology(query),
         TargetTopology(target),
-        MatchTable(targetMatch) {};
+        MatchTable(targetMatch),
+        Abort(abort) {};
   bool operator()(FMCS::Graph::edge_descriptor i,
                   FMCS::Graph::edge_descriptor j) const {
+    if (!Abort.keepGoing()) {
+      return false;
+    }
     return MatchTable.at(QueryTopology[i], TargetTopology[j]);
   }
 };
@@ -119,9 +143,9 @@ bool SubstructMatchCustomTable(const FMCS::Graph &target, const ROMol &mol,
 
   MolMatchFinalCheckFunctor mc(query, target, querySrc, mol, p);
 
-  AtomTableCompareFunctor ac(query, target, atomMatchTable, keepGoing,
-                             keepGoingData);
-  BondTableCompareFunctor bc(query, target, bondMatchTable);
+  MatchAbortState abortState{keepGoing, keepGoingData};
+  AtomTableCompareFunctor ac(query, target, atomMatchTable, abortState);
+  BondTableCompareFunctor bc(query, target, bondMatchTable, abortState);
 
   match_V_t dummy_match;
   if (!match) {

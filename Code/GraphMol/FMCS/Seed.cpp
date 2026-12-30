@@ -145,6 +145,9 @@ void Seed::fillNewBonds(const ROMol &qmol, MaximumCommonSubgraph *mcs) const {
   // all atoms added on previous growing only
   for (unsigned int srcAtomIdx = LastAddedAtomsBeginIdx;
        srcAtomIdx < getNumAtoms(); ++srcAtomIdx) {
+    if (mcs && mcs->isCanceled()) {
+      return;
+    }
     const auto atom = MoleculeFragment.Atoms.at(srcAtomIdx);
     for (const auto &nbri :
          boost::make_iterator_range(qmol.getAtomBonds(atom))) {

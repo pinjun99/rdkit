@@ -45,6 +45,7 @@ class RDKIT_FMCS_EXPORT MaximumCommonSubgraph {
   };
   unsigned long long To;
   unsigned long long LastProgressPoll{0};
+  unsigned int ProgressPollSkip{0};
   bool Canceled{false};
   MCSProgressData Stat;
   detail::MCSParametersInternal Parameters;
@@ -97,6 +98,9 @@ class RDKIT_FMCS_EXPORT MaximumCommonSubgraph {
     Targets.clear();
     Molecules.clear();
     To = nanoClock();
+    LastProgressPoll = To;
+    ProgressPollSkip = 0;
+    Canceled = false;
   }
   void init(size_t startIdx);
   void makeInitialSeeds();

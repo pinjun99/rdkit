@@ -48,6 +48,7 @@ MaximumCommonSubgraph::MaximumCommonSubgraph(const MCSParameters *params) {
   QueryMoleculeSingleMatchedAtom = nullptr;
   To = nanoClock();
   LastProgressPoll = To;
+  ProgressPollSkip = 0;
   Canceled = false;
 }
 
@@ -64,8 +65,13 @@ bool MaximumCommonSubgraph::pollProgress() {
   if (!Parameters.ProgressCallback) {
     return true;
   }
-  // Timeout is stored in whole seconds, so polling every 20 ms is enough
-  // to return soon after it expires without calling the callback constantly.
+  // Matching can call this very often. Skip most clock reads; timeout is
+  // stored in whole seconds, so checking about every 20 ms is enough.
+  if (ProgressPollSkip < 8) {
+    ++ProgressPollSkip;
+    return true;
+  }
+  ProgressPollSkip = 0;
   constexpr unsigned long long pollIntervalUs = 20000;
   const auto now = nanoClock();
   if (LastProgressPoll && now - LastProgressPoll < pollIntervalUs) {
@@ -666,9 +672,15 @@ bool MaximumCommonSubgraph::growSeeds() {
           possibleMCS = checkIfRingsAreClosed(
               fs, Parameters.AtomCompareParameters.CompleteRingsOnly);
         }
+        const bool sizeQualifiedMCS = possibleMCS;
         if (possibleMCS) {
           possibleMCS = checkIfShouldAcceptMCS(
               fs.MoleculeFragment, *QueryMolecule, Targets, Parameters, this);
+        }
+        // The seed already matched the targets. If timeout interrupted the
+        // acceptance rematch, keep that MCS rather than dropping it.
+        if (!possibleMCS && Canceled && sizeQualifiedMCS) {
+          possibleMCS = true;
         }
         if (possibleMCS) {
           mcsFound = true;
@@ -963,8 +975,6 @@ bool MaximumCommonSubgraph::createSeedFromMCS(size_t newQueryTarget,
 
 MCSResult MaximumCommonSubgraph::find(const std::vector<ROMOL_SPTR> &src_mols) {
   clear();
-  Canceled = false;
-  LastProgressPoll = To;
   MCSResult res;
 
   if (src_mols.size() < 2) {
@@ -1072,6 +1082,9 @@ MCSResult MaximumCommonSubgraph::find(const std::vector<ROMOL_SPTR> &src_mols) {
       Seed seed;
       if (createSeedFromMCS(i, seed)) {  // MCS is matched with new query
         Seeds.push_back(seed);
+      } else if (Canceled) {
+        res.Canceled = true;
+        break;
       }
       std::swap(
           Molecules.at(startIdx),

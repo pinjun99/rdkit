@@ -1361,7 +1361,14 @@ class TestCase(unittest.TestCase):
     self.assertTrue(res.canceled)
     self.assertGreater(callback.callCount, 2)
     self.assertGreaterEqual(res.numAtoms, 22)
+    self.assertGreaterEqual(res.numBonds, 21)
     self.assertLess(elapsed, 20.0)
+
+    easy = rdFMCS.FindMCS(
+        [Chem.MolFromSmiles("C1CCCCC1"), Chem.MolFromSmiles("C1CCCC1")],
+        timeout=5)
+    self.assertFalse(easy.canceled)
+    self.assertEqual(easy.numAtoms, 5)
 
 
 if __name__ == "__main__":

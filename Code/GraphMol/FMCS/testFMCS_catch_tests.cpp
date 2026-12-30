@@ -83,5 +83,17 @@ TEST_CASE("Github10092") {
           .count();
   CHECK(progressRes.Canceled);
   CHECK(callbackCalls >= 8);
+  CHECK(progressRes.NumAtoms >= 22);
   CHECK(progressElapsed < 20.0);
+
+  // An easy pair must still finish normally when a timeout is set.
+  std::vector<ROMOL_SPTR> easyMols{
+      v2::SmilesParse::MolFromSmiles("C1CCCCC1"),
+      v2::SmilesParse::MolFromSmiles("C1CCCC1"),
+  };
+  MCSParameters easyParams;
+  easyParams.Timeout = 5;
+  const auto easyRes = findMCS(easyMols, &easyParams);
+  CHECK(!easyRes.Canceled);
+  CHECK(easyRes.NumAtoms == 5);
 }
