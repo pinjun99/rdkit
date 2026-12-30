@@ -57,14 +57,30 @@ class AtomTableCompareFunctor {
   const FMCS::Graph &QueryTopology;
   const FMCS::Graph &TargetTopology;
   const FMCS::MatchTable &MatchTable;
+  MatchKeepGoingFunction KeepGoing;
+  void *KeepGoingData;
+  mutable unsigned int Calls{0};
+  mutable bool Stopped{false};
 
  public:
   AtomTableCompareFunctor(const FMCS::Graph &query, const FMCS::Graph &target,
-                          const FMCS::MatchTable &targetMatch)
+                          const FMCS::MatchTable &targetMatch,
+                          MatchKeepGoingFunction keepGoing = nullptr,
+                          void *keepGoingData = nullptr)
       : QueryTopology(query),
         TargetTopology(target),
-        MatchTable(targetMatch) {};
+        MatchTable(targetMatch),
+        KeepGoing(keepGoing),
+        KeepGoingData(keepGoingData) {};
   bool operator()(unsigned int i, unsigned int j) const {
+    if (Stopped) {
+      return false;
+    }
+    // Check timeout / progress during a long match, but not on every pair.
+    if (KeepGoing && ((++Calls & 0xFF) == 0) && !KeepGoing(KeepGoingData)) {
+      Stopped = true;
+      return false;
+    }
     return MatchTable.at(QueryTopology[i], TargetTopology[j]);
   }
 };
@@ -90,15 +106,21 @@ bool SubstructMatchCustomTable(const FMCS::Graph &target, const ROMol &mol,
                                const FMCS::Graph &query, const ROMol &querySrc,
                                const MatchTable &atomMatchTable,
                                const MatchTable &bondMatchTable,
-                               const MCSParameters *p, match_V_t *match) {
+                               const MCSParameters *p, match_V_t *match,
+                               MatchKeepGoingFunction keepGoing,
+                               void *keepGoingData) {
   if (query.m_vertices.size() > target.m_vertices.size()  // query > target
       || query.m_edges.size() > target.m_edges.size()) {
+    return false;
+  }
+  if (keepGoing && !keepGoing(keepGoingData)) {
     return false;
   }
 
   MolMatchFinalCheckFunctor mc(query, target, querySrc, mol, p);
 
-  AtomTableCompareFunctor ac(query, target, atomMatchTable);
+  AtomTableCompareFunctor ac(query, target, atomMatchTable, keepGoing,
+                             keepGoingData);
   BondTableCompareFunctor bc(query, target, bondMatchTable);
 
   match_V_t dummy_match;

@@ -26,6 +26,12 @@ Co5mos, İlker YILMAZ
   molecules. To reflect this, the version number of that descriptor has been
   increased from 2.0 to 3.0.
 
+## Bug Fixes:
+- `FindMCS` now checks `timeout` and `ProgressCallback` during substructure
+  matching, so a search on highly branched molecules returns soon after the
+  timeout instead of running far past it.
+  (github issue #10092)
+
 ## Code removed in this release:
 
 ## Deprecated code (to be removed in a future release):

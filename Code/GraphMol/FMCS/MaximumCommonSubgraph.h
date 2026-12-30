@@ -44,6 +44,8 @@ class RDKIT_FMCS_EXPORT MaximumCommonSubgraph {
     std::vector<Target> Targets;
   };
   unsigned long long To;
+  unsigned long long LastProgressPoll{0};
+  bool Canceled{false};
   MCSProgressData Stat;
   detail::MCSParametersInternal Parameters;
   // min number of matches
@@ -86,6 +88,9 @@ class RDKIT_FMCS_EXPORT MaximumCommonSubgraph {
   bool match(Seed &seed);
   const MCSParameters &parameters() const { return Parameters; }
   MCSParameters &parameters() { return Parameters; }
+  bool isCanceled() const { return Canceled; }
+  // Poll timeout / ProgressCallback. Returns false once the search should stop.
+  bool pollProgress();
 
  private:
   void clear() {

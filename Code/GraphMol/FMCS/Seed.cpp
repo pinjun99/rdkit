@@ -208,6 +208,9 @@ void Seed::grow(MaximumCommonSubgraph &mcs) const {
     // this seed + all extern bonds is a part of MCS
     bool allMatched = mcs.checkIfMatchAndAppend(seed);
     GrowingStage = 1;
+    if (mcs.isCanceled()) {
+      return;
+    }
     if (allMatched && NewBonds.size() > 1) {
       return;  // grow deep first. postpone next growing steps
     }
@@ -244,6 +247,9 @@ void Seed::grow(MaximumCommonSubgraph &mcs) const {
         seed.MatchResult = MatchResult;
       }
       if (!mcs.checkIfMatchAndAppend(seed)) {
+        if (mcs.isCanceled()) {
+          return;
+        }
         // exclude this new bond from growing this seed
         // - decrease 2^^N-1 to 2^^k-1, k<N.
         newBond.BondIdx = NotSet;
@@ -286,6 +292,9 @@ void Seed::grow(MaximumCommonSubgraph &mcs) const {
     BitSet failedCombinationsMask = 0uLL;
 #endif
     while (composition.generateNext()) {
+      if (mcs.isCanceled()) {
+        return;
+      }
       // exclude already processed individual external bond combinations
       if (composition.is2Power()) {
         continue;
@@ -350,6 +359,9 @@ void Seed::grow(MaximumCommonSubgraph &mcs) const {
       } else {
         seed.MatchResult = MatchResult;
         bool found = mcs.checkIfMatchAndAppend(seed);
+        if (mcs.isCanceled()) {
+          return;
+        }
 
         if (!found) {
 #ifdef EXCLUDE_WRONG_COMPOSITION  // if seed does not match it is possible to

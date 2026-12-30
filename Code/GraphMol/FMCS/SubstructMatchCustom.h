@@ -22,6 +22,9 @@ typedef std::vector<
     match_V_t;
 const unsigned int NotSet = std::numeric_limits<unsigned int>::max();
 
+// Return false to abort a long substructure match, e.g. on timeout.
+typedef bool (*MatchKeepGoingFunction)(void *userData);
+
 RDKIT_FMCS_EXPORT bool SubstructMatchCustomTable(
     const FMCS::Graph &target, const ROMol &target_mol,
     const FMCS::Graph &query,
@@ -30,7 +33,8 @@ RDKIT_FMCS_EXPORT bool SubstructMatchCustomTable(
     const MatchTable &atomMatchTable, const MatchTable &bondMatchTable,
     const MCSParameters *parameters = nullptr  // for final checker (CHIRALITY)
     ,
-    match_V_t *match = nullptr);
+    match_V_t *match = nullptr, MatchKeepGoingFunction keepGoing = nullptr,
+    void *keepGoingData = nullptr);
 
 RDKIT_FMCS_EXPORT bool SubstructMatchCustom(
     const FMCS::Graph &target, const ROMol &mol, const FMCS::Graph &query,

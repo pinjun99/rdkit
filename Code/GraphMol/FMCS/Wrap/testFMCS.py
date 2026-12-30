@@ -1322,6 +1322,47 @@ class TestCase(unittest.TestCase):
         Chem.MolToSmiles(Chem.MolFromSmarts(tuple(mcs2.degenerateSmartsQueryMolDict.keys())[0])),
         para)
 
+  def testGithub10092TimeoutDuringMatching(self):
+    # github #10092: timeout and ProgressCallback must be able to stop a long
+    # seed-growing step on highly branched molecules.
+    import time
+
+    arm = "C(C(C)(C)C)(C(C)(C)C)C(C)(C)C"
+    smi1 = f"C({arm})({arm}){arm}"
+    smi2 = smi1[:-1] + "O"
+    mols = [Chem.MolFromSmiles(s) for s in (smi1, smi2)]
+
+    t0 = time.time()
+    res = rdFMCS.FindMCS(mols, timeout=2)
+    elapsed = time.time() - t0
+    self.assertTrue(res.canceled)
+    self.assertGreaterEqual(res.numAtoms, 22)
+    self.assertGreaterEqual(res.numBonds, 21)
+    self.assertLess(elapsed, 20.0)
+
+    class StopAfterTimeout(rdFMCS.MCSProgress):
+
+      def __init__(self, timeout):
+        super().__init__()
+        self.timeout = timeout
+        self.t0 = time.time()
+        self.callCount = 0
+
+      def __call__(self, stat, params):
+        self.callCount += 1
+        return (time.time() - self.t0) < self.timeout
+
+    params = rdFMCS.MCSParameters()
+    callback = StopAfterTimeout(2)
+    params.ProgressCallback = callback
+    t1 = time.time()
+    res = rdFMCS.FindMCS(mols, params)
+    elapsed = time.time() - t1
+    self.assertTrue(res.canceled)
+    self.assertGreater(callback.callCount, 2)
+    self.assertGreaterEqual(res.numAtoms, 22)
+    self.assertLess(elapsed, 20.0)
+
 
 if __name__ == "__main__":
   unittest.main()
